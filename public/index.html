@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>校园失物招领平台</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>校园失物招领平台</h1>
+      <p>发布寻物与捡到物品信息，方便同学及时联系</p>
+    </div>
+    <button id="open-form" class="primary">发布信息</button>
+  </header>
+
+  <main>
+    <section class="filter-bar">
+      <button class="filter active" data-type="全部">全部</button>
+      <button class="filter" data-type="寻物启事">寻物启事</button>
+      <button class="filter" data-type="捡到物品">捡到物品</button>
+    </section>
+
+    <section id="item-list" class="item-list"></section>
+  </main>
+
+  <dialog id="form-dialog">
+    <div class="dialog-card">
+      <h2>发布物品信息</h2>
+      <form id="item-form">
+        <label>物品名称
+          <input name="item_name" required placeholder="如：黑色雨伞" />
+        </label>
+        <label>信息类型
+          <select name="info_type" required>
+            <option value="寻物启事">寻物启事</option>
+            <option value="捡到物品">捡到物品</option>
+          </select>
+        </label>
+        <label>物品类型
+          <select name="item_type" required>
+            <option>钥匙</option><option>书本</option><option>雨伞</option>
+            <option>证件</option><option>电子产品</option><option>生活用品</option><option>其他</option>
+          </select>
+        </label>
+        <label>地点
+          <input name="location" required placeholder="如：图书馆二楼" />
+        </label>
+        <label>物品描述
+          <textarea name="description" required rows="4" placeholder="写明颜色、外观和特征"></textarea>
+        </label>
+        <label>联系方式
+          <input name="contact" required placeholder="手机号或微信号" />
+        </label>
+        <label>状态
+          <select name="status">
+            <option value="处理中">处理中</option>
+            <option value="已归还">已归还</option>
+            <option value="已找到">已找到</option>
+          </select>
+        </label>
+        <div class="dialog-actions">
+          <button type="button" id="close-form">取消</button>
+          <button type="submit" class="primary">提交信息</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="detail-dialog">
+    <div class="dialog-card" id="detail-content"></div>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>
