@@ -2,6 +2,7 @@
   "name": "lost-and-found",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "description": "校园失物招领平台",
   "main": "server/index.js",
   "scripts": {
