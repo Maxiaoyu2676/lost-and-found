@@ -1,3 +1,5 @@
+const SUPABASE_URL = 'https://servbyfmluiwfxflfuvo.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_4aYJiFrNGP7zoALuU2nkZw_6yXcoxuE';
 const listEl = document.querySelector('#item-list');
 const formDialog = document.querySelector('#form-dialog');
 const detailDialog = document.querySelector('#detail-dialog');
@@ -5,9 +7,19 @@ const form = document.querySelector('#item-form');
 let currentFilter = '全部';
 let items = [];
 
+async function fetchSupabase(query, options = {}) {
+  const headers = {
+    apikey: SUPABASE_ANON_KEY,
+    Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+    ...(options.headers || {})
+  };
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/lost_items?${query}`, { ...options, headers });
+  if (!res.ok) throw new Error('数据库请求失败');
+  return res.json();
+}
+
 async function loadItems() {
-  const res = await fetch('/api/items');
-  items = await res.json();
+  items = await fetchSupabase('select=*&order=created_at.desc');
   render();
 }
 
@@ -50,27 +62,29 @@ document.querySelectorAll('.filter').forEach(btn => {
 
 form.addEventListener('submit', async event => {
   event.preventDefault();
-  const body = Object.fromEntries(new FormData(form));
-  const res = await fetch('/api/items', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body)
-  });
-  if (!res.ok) {
-    const err = await res.json();
-    alert(err.error || '提交失败');
-    return;
+  try {
+    const body = Object.fromEntries(new FormData(form));
+    const data = await fetchSupabase('', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
+      body: JSON.stringify(body)
+    });
+    form.reset();
+    formDialog.close();
+    loadItems();
+  } catch (err) {
+    alert(err.message || '提交失败');
   }
-  form.reset();
-  formDialog.close();
-  loadItems();
 });
 
 listEl.addEventListener('click', async event => {
   const card = event.target.closest('.item-card');
   if (!card || !event.target.classList.contains('detail-btn')) return;
-  const res = await fetch(`/api/items/${card.dataset.id}`);
-  const item = await res.json();
+  const item = await fetchSupabase(`select=*&id=eq.${card.dataset.id}&limit=1`).then(rows => rows[0]);
+  if (!item) {
+    alert('未找到该信息');
+    return;
+  }
   document.querySelector('#detail-content').innerHTML = `
     <h2>${escapeHtml(item.item_name)}</h2>
     <div class="detail-row"><strong>信息类型</strong>${escapeHtml(item.info_type)}</div>
