@@ -1,94 +1,82 @@
-const express = require('express');
-const { createClient } = require('@supabase/supabase-js');
+export const config = {
+  runtime: 'edge'
+};
 
-const app = express();
-const supabaseUrl = process.env.SUPABASE_URL;
-const supabaseAnonKey = process.env.SUPABASE_ANON_KEY;
-const supabase = supabaseUrl && supabaseAnonKey
-  ? createClient(supabaseUrl, supabaseAnonKey)
-  : null;
+const SUPABASE_URL = process.env.SUPABASE_URL;
+const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY;
 
-app.use(express.json());
-
-const fallbackItems = [];
-
-async function listItems() {
-  if (!supabase) return fallbackItems;
-  const { data, error } = await supabase
-    .from('lost_items')
-    .select('*')
-    .order('created_at', { ascending: false });
-  if (error) throw error;
-  return data;
-}
-
-async function getItem(id) {
-  if (!supabase) return fallbackItems.find(item => String(item.id) === String(id));
-  const { data, error } = await supabase
-    .from('lost_items')
-    .select('*')
-    .eq('id', id)
-    .maybeSingle();
-  if (error) throw error;
-  return data;
-}
-
-async function createItem(body) {
-  const payload = {
-    item_name: body.item_name,
-    info_type: body.info_type,
-    item_type: body.item_type,
-    location: body.location,
-    description: body.description,
-    contact: body.contact,
-    status: body.status || '处理中'
-  };
-  if (!supabase) {
-    const item = { id: Date.now(), created_at: new Date().toISOString(), ...payload };
-    fallbackItems.unshift(item);
-    return item;
-  }
-  const { data, error } = await supabase
-    .from('lost_items')
-    .insert(payload)
-    .select()
-    .single();
-  if (error) throw error;
-  return data;
-}
-
-app.get('/api/items', async (req, res) => {
-  try {
-    const items = await listItems();
-    res.json(items);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-app.get('/api/items/:id', async (req, res) => {
-  try {
-    const item = await getItem(req.params.id);
-    if (!item) return res.status(404).json({ error: '未找到该信息' });
-    res.json(item);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-app.post('/api/items', async (req, res) => {
-  try {
-    const required = ['item_name', 'info_type', 'item_type', 'location', 'description', 'contact'];
-    for (const field of required) {
-      if (!req.body[field] || !String(req.body[field]).trim()) {
-        return res.status(400).json({ error: '请填写完整必填信息' });
-      }
+async function getSupabase(query) {
+  const base = `${SUPABASE_URL}/rest/v1/lost_items?${query}`;
+  const res = await fetch(base, {
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+      Authorization: `Bearer ${SUPABASE_ANON_KEY}`
     }
-    const item = await createItem(req.body);
-    res.status(201).json(item);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
+  });
+  const data = await res.json();
+  return { res, data };
+}
 
-module.exports = app;
+export default async function handler(req) {
+  const url = new URL(req.url);
+  const pathParts = url.pathname.split('/').filter(Boolean);
+
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+    return Response.json({ error: '数据库环境变量未配置' }, { status: 500 });
+  }
+
+  try {
+    if (req.method === 'GET' && pathParts[1] === 'items' && pathParts.length === 2) {
+      const { res, data } = await getSupabase('select=*&order=created_at.desc');
+      if (!res.ok) throw new Error(JSON.stringify(data));
+      return Response.json(data);
+    }
+
+    if (req.method === 'GET' && pathParts[1] === 'items' && pathParts.length === 3) {
+      const id = pathParts[2];
+      const { res, data } = await getSupabase(`select=*&id=eq.${id}&limit=1`);
+      if (!res.ok) throw new Error(JSON.stringify(data));
+      const item = data[0];
+      if (!item) return Response.json({ error: '未找到该信息' }, { status: 404 });
+      return Response.json(item);
+    }
+
+    if (req.method === 'POST' && pathParts[1] === 'items' && pathParts.length === 2) {
+      const body = await req.json();
+      const required = ['item_name', 'info_type', 'item_type', 'location', 'description', 'contact'];
+      for (const field of required) {
+        if (!body[field] || !String(body[field]).trim()) {
+          return Response.json({ error: '请填写完整必填信息' }, { status: 400 });
+        }
+      }
+
+      const payload = {
+        item_name: body.item_name,
+        info_type: body.info_type,
+        item_type: body.item_type,
+        location: body.location,
+        description: body.description,
+        contact: body.contact,
+        status: body.status || '处理中'
+      };
+
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/lost_items`, {
+        method: 'POST',
+        headers: {
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+          'Content-Type': 'application/json',
+          Prefer: 'return=representation'
+        },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(JSON.stringify(data));
+      return Response.json(data[0], { status: 201 });
+    }
+
+    return Response.json({ error: '接口不存在' }, { status: 404 });
+  } catch (err) {
+    return Response.json({ error: err.message || '服务器错误' }, { status: 500 });
+  }
+}
